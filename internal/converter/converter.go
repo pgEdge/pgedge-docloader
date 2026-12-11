@@ -21,6 +21,7 @@ import (
 
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/net/html/atom"
 
 	"github.com/pgedge/pgedge-docloader/internal/types"
 )
@@ -28,6 +29,15 @@ import (
 var (
 	// ErrUnsupportedFormat is returned when a file format is not supported
 	ErrUnsupportedFormat = errors.New("unsupported document format")
+
+	// shiftedHeading maps each HTML heading to the one a level below it
+	shiftedHeading = map[string]atom.Atom{
+		"h1": atom.H2,
+		"h2": atom.H3,
+		"h3": atom.H4,
+		"h4": atom.H5,
+		"h5": atom.H6,
+	}
 )
 
 // DetectDocumentType detects the document type from file extension
@@ -67,31 +77,18 @@ func Convert(content []byte, docType types.DocumentType) (markdown string, title
 func convertHTML(content []byte) (string, string, error) {
 	converter := md.NewConverter("", true, nil)
 
-	// Add custom rule to shift heading levels down by one
-	// (since we use the <title> as H1, all other headings should be shifted)
-	converter.AddRules(md.Rule{
-		Filter: []string{"h1", "h2", "h3", "h4", "h5", "h6"},
-		Replacement: func(content string, selec *goquery.Selection, opt *md.Options) *string {
-			// Shift each heading level down by one
-			level := 2 // h1 becomes h2 (##)
-			switch selec.Nodes[0].Data {
-			case "h1":
-				level = 2
-			case "h2":
-				level = 3
-			case "h3":
-				level = 4
-			case "h4":
-				level = 5
-			case "h5":
-				level = 6
-			case "h6":
-				level = 6 // h6 stays at max level (######)
-			}
-
-			result := strings.Repeat("#", level) + " " + content
-			return &result
-		},
+	// The <title> becomes the only H1, so every heading moves down one
+	// level (h6 stays h6). Renaming the heading tags before conversion
+	// lets the library's own heading rule write each heading at the new
+	// level, with the blank lines around it, newlines turned into spaces,
+	// '#' escaped, and empty headings or headings inside a link handled
+	// the same way as everywhere else.
+	converter.Before(func(selec *goquery.Selection) {
+		selec.Find("h1, h2, h3, h4, h5").Each(func(_ int, s *goquery.Selection) {
+			node := s.Nodes[0]
+			node.DataAtom = shiftedHeading[node.Data]
+			node.Data = node.DataAtom.String()
+		})
 	})
 
 	markdown, err := converter.ConvertBytes(content)
