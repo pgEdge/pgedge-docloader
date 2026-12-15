@@ -135,6 +135,64 @@ func TestConvertHTML(t *testing.T) {
 	}
 }
 
+func TestConvertHTMLHeadings(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		expected string
+	}{
+		{
+			"Heading followed directly by another heading",
+			"<h1>Alpha</h1><h2>Beta</h2><p>Body</p>",
+			"# Page\n\n## Alpha\n\n### Beta\n\nBody",
+		},
+		{
+			"Heading followed directly by a table",
+			"<h1>Alpha</h1><table><tr><td>cell</td></tr></table>",
+			"# Page\n\n## Alpha\n\ncell",
+		},
+		{
+			"Heading text on its own line",
+			"<p>Before</p>\n<h2>\n    Title\n</h2>\n<p>After</p>",
+			"# Page\n\nBefore\n\n### Title\n\nAfter",
+		},
+		{
+			"Lower levels shift down and h6 stays at level 6",
+			"<h4>Four</h4><p>a</p><h5>Five</h5><p>b</p><h6>Six</h6><p>c</p>",
+			"# Page\n\n##### Four\n\na\n\n###### Five\n\nb\n\n###### Six\n\nc",
+		},
+		{
+			"Empty headings are dropped",
+			"<p>Before</p><h2></h2><h3><br></h3><p>After</p>",
+			"# Page\n\nBefore\n\nAfter",
+		},
+		{
+			"Heading inside a link",
+			"<p>Before</p><a href=\"/x\"><h2>Linked</h2></a><p>After</p>",
+			"# Page\n\nBefore\n\n [**Linked**](/x)\n\nAfter",
+		},
+		{
+			"Hash in heading text is escaped",
+			"<h2>Comments #</h2><p>Body</p>",
+			"# Page\n\n### Comments \\#\n\nBody",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page := "<html><head><title>Page</title></head><body>" + tt.body + "</body></html>"
+			markdown, _, err := convertHTML([]byte(page))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if markdown != tt.expected {
+				t.Errorf("expected:\n%q\ngot:\n%q", tt.expected, markdown)
+			}
+		})
+	}
+}
+
 func TestProcessMarkdown(t *testing.T) {
 	markdown := []byte(`---
 title: Frontmatter Title

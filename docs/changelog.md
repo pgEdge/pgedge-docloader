@@ -33,6 +33,13 @@ and this project adheres to
 - RST underline detection no longer accepts a line
   containing a multi-byte character whose low byte matches
   the underline character, such as `--ĭ`
+- HTML headings keep their own line when the next heading,
+  table or text follows with no whitespace in between, and
+  a heading whose text sits on its own line in the HTML no
+  longer becomes a bare `###` with the text below it. The
+  library's own heading rule now writes every heading, one
+  level down, so `#` in heading text is escaped and empty
+  headings are dropped
 
 ## [1.0.0] - 2026-03-13
 
