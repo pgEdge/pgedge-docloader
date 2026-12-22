@@ -14,10 +14,10 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"net/url"
 	"os"
+	"strconv"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -55,14 +55,27 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
+// newTestClient connects to the test database. Without one the test is
+// skipped, but if PGHOST names a server then failing to connect to it is
+// a test failure, so that a connection bug cannot pass unnoticed.
+func newTestClient(t *testing.T, cfg *types.Config) *database.Client {
+	t.Helper()
+
+	dbClient, err := database.New(cfg)
+	if err != nil {
+		if os.Getenv("PGHOST") != "" {
+			t.Fatalf("Failed to connect to the test database: %v", err)
+		}
+		t.Skipf("Skipping integration test: %v", err)
+	}
+	return dbClient
+}
+
 func TestIntegrationInsertDocuments(t *testing.T) {
 	cfg := getTestConfig()
 
 	// Create database client
-	dbClient, err := database.New(cfg)
-	if err != nil {
-		t.Skipf("Skipping integration test: %v", err)
-	}
+	dbClient := newTestClient(t, cfg)
 	defer dbClient.Close()
 
 	// Create test table
@@ -96,10 +109,7 @@ func TestIntegrationUpdateDocuments(t *testing.T) {
 	cfg.UpdateMode = true
 
 	// Create database client
-	dbClient, err := database.New(cfg)
-	if err != nil {
-		t.Skipf("Skipping integration test: %v", err)
-	}
+	dbClient := newTestClient(t, cfg)
 	defer dbClient.Close()
 
 	// Create test table
@@ -138,53 +148,57 @@ func TestIntegrationUpdateDocuments(t *testing.T) {
 	t.Logf("Updated %d documents", stats2.FilesUpdated)
 }
 
-func createTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) error {
-	// This is a helper to access the pool - in a real implementation
-	// we'd expose a method to execute raw SQL
-	connStr := fmt.Sprintf("host=%s port=%d dbname=%s user=%s password=%s sslmode=%s",
-		cfg.DBHost, cfg.DBPort, cfg.DBName, cfg.DBUser, cfg.DBPassword, cfg.DBSSLMode)
+// testConnString builds a connection URL for the test database, escaping
+// each component so that unusual characters in the password or database
+// name cannot alter the connection parameters. The host is passed as a
+// query parameter so that a Unix socket directory works as well.
+func testConnString(cfg *types.Config) string {
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
+		Path:   "/" + cfg.DBName,
+		RawQuery: url.Values{
+			"host":    {cfg.DBHost},
+			"port":    {strconv.Itoa(cfg.DBPort)},
+			"sslmode": {cfg.DBSSLMode},
+		}.Encode(),
+	}
+	return u.String()
+}
 
-	conn, err := pgx.Connect(ctx, connStr)
+func createTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) error {
+	conn, err := pgx.Connect(ctx, testConnString(cfg))
 	if err != nil {
 		return err
 	}
 	defer conn.Close(ctx)
 
-	createSQL := fmt.Sprintf(`
-        CREATE TABLE IF NOT EXISTS %s (
-            id SERIAL PRIMARY KEY,
-            %s TEXT,
-            %s TEXT,
-            %s BYTEA,
-            %s TEXT UNIQUE,
-            %s TIMESTAMP,
-            %s TIMESTAMP,
-            %s TIMESTAMP
-        )`,
-		cfg.DBTable,
-		cfg.ColumnDocTitle,
-		cfg.ColumnDocContent,
-		cfg.ColumnSourceContent,
-		cfg.ColumnFileName,
-		cfg.ColumnFileModified,
-		cfg.ColumnRowCreated,
-		cfg.ColumnRowUpdated,
-	)
-
-	_, err = conn.Exec(ctx, createSQL)
+	_, err = conn.Exec(ctx, createTestTableSQL)
 	return err
 }
 
-func dropTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) {
-	connStr := fmt.Sprintf("host=%s port=%d dbname=%s user=%s password=%s sslmode=%s",
-		cfg.DBHost, cfg.DBPort, cfg.DBName, cfg.DBUser, cfg.DBPassword, cfg.DBSSLMode)
+// createTestTableSQL and dropTestTableSQL are literal so that no SQL is
+// built at runtime; the names must match getTestConfig.
+const createTestTableSQL = `
+        CREATE TABLE IF NOT EXISTS test_documents (
+            id SERIAL PRIMARY KEY,
+            title TEXT,
+            content TEXT,
+            source BYTEA,
+            filename TEXT UNIQUE,
+            modified TIMESTAMP,
+            created_at TIMESTAMP,
+            updated_at TIMESTAMP
+        )`
 
-	conn, err := pgx.Connect(ctx, connStr)
+const dropTestTableSQL = "DROP TABLE IF EXISTS test_documents"
+
+func dropTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) {
+	conn, err := pgx.Connect(ctx, testConnString(cfg))
 	if err != nil {
 		return
 	}
 	defer conn.Close(ctx)
 
-	dropSQL := fmt.Sprintf("DROP TABLE IF EXISTS %s", cfg.DBTable)
-	conn.Exec(ctx, dropSQL)
+	conn.Exec(ctx, dropTestTableSQL)
 }
