@@ -176,6 +176,16 @@ func TestConvertHTMLHeadings(t *testing.T) {
 			"<h2>Comments #</h2><p>Body</p>",
 			"# Page\n\n### Comments \\#\n\nBody",
 		},
+		{
+			"Hash at the start of a heading is escaped once",
+			"<h2># Foo</h2><p>Body</p>",
+			"# Page\n\n### \\# Foo\n\nBody",
+		},
+		{
+			"Hash in a code span in a heading is not escaped",
+			"<h2><code>#include</code> lines</h2><p>Body</p>",
+			"# Page\n\n### `#include` lines\n\nBody",
+		},
 	}
 
 	for _, tt := range tests {

@@ -21,6 +21,7 @@ import (
 
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/PuerkitoBio/goquery"
+	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
 	"github.com/pgedge/pgedge-docloader/internal/types"
@@ -38,7 +39,44 @@ var (
 		"h4": atom.H5,
 		"h5": atom.H6,
 	}
+
+	// headingHashes turns the stand-ins for '#' in heading text back into
+	// Markdown once the page is converted (see hideHeadingHashes)
+	headingHashes = strings.NewReplacer(headingHash, `\#`, headingCodeHash, "#")
 )
+
+// Stand-ins for '#' in heading text while the library converts the page.
+// Its heading rule escapes every '#' in the converted heading, which is
+// wrong in two places: inside a code span, where a backslash is shown as
+// text, and for a '#' the text rule has already escaped. They are Unicode
+// noncharacters, which are set aside for internal use like this.
+const (
+	headingHash     = "\ufdd0" // '#' in plain heading text, written back as '\#'
+	headingCodeHash = "\ufdd1" // '#' in code inside a heading, written back as '#'
+)
+
+// hideHeadingHashes swaps each '#' in the text under a heading for a
+// stand-in, using headingCodeHash inside code, kbd, samp, tt and pre so
+// that it comes back as a plain '#' there
+func hideHeadingHashes(n *xhtml.Node, inCode bool) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch c.Type {
+		case xhtml.TextNode:
+			stand := headingHash
+			if inCode {
+				stand = headingCodeHash
+			}
+			c.Data = strings.ReplaceAll(c.Data, "#", stand)
+		case xhtml.ElementNode:
+			switch c.DataAtom {
+			case atom.Code, atom.Kbd, atom.Samp, atom.Tt, atom.Pre:
+				hideHeadingHashes(c, true)
+			default:
+				hideHeadingHashes(c, inCode)
+			}
+		}
+	}
+}
 
 // DetectDocumentType detects the document type from file extension
 func DetectDocumentType(filename string) types.DocumentType {
@@ -81,14 +119,32 @@ func convertHTML(content []byte) (string, string, error) {
 	// level (h6 stays h6). Renaming the heading tags before conversion
 	// lets the library's own heading rule write each heading at the new
 	// level, with the blank lines around it, newlines turned into spaces,
-	// '#' escaped, and empty headings or headings inside a link handled
-	// the same way as everywhere else.
+	// and empty headings or headings inside a link handled the same way
+	// as everywhere else.
+	// The library's rule also escapes every '#' in a heading, so '#' in
+	// heading text is swapped for a stand-in first and written back after
+	// conversion. Pages that already contain a stand-in are left alone.
+	hideHashes := !strings.ContainsAny(string(content), headingHash+headingCodeHash)
 	converter.Before(func(selec *goquery.Selection) {
-		selec.Find("h1, h2, h3, h4, h5").Each(func(_ int, s *goquery.Selection) {
+		if hideHashes && strings.ContainsAny(selec.Text(), headingHash+headingCodeHash) {
+			hideHashes = false
+		}
+		selec.Find("h1, h2, h3, h4, h5, h6").Each(func(_ int, s *goquery.Selection) {
+			if hideHashes && s.ParentsFiltered("pre").Length() == 0 {
+				hideHeadingHashes(s.Nodes[0], false)
+			}
 			node := s.Nodes[0]
-			node.DataAtom = shiftedHeading[node.Data]
-			node.Data = node.DataAtom.String()
+			if level, ok := shiftedHeading[node.Data]; ok {
+				node.DataAtom = level
+				node.Data = level.String()
+			}
 		})
+	})
+	converter.After(func(markdown string) string {
+		if !hideHashes {
+			return markdown
+		}
+		return headingHashes.Replace(markdown)
 	})
 
 	markdown, err := converter.ConvertBytes(content)
