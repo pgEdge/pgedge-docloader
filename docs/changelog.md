@@ -33,6 +33,9 @@ and this project adheres to
 ### Changed
 
 - Building from source now requires Go 1.26.10 or later
+- Configuration files in INI, HCL or Java properties format
+  can no longer be loaded, as the configuration library has
+  dropped them; YAML, the documented format, is unaffected
 
 ### Fixed
 

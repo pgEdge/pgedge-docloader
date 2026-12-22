@@ -14,10 +14,7 @@ package main
 
 import (
 	"context"
-	"net"
-	"net/url"
 	"os"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -149,26 +146,27 @@ func TestIntegrationUpdateDocuments(t *testing.T) {
 	t.Logf("Updated %d documents", stats2.FilesUpdated)
 }
 
-// testConnString builds a connection URL for the test database, escaping
-// each component so that unusual characters in the password or database
-// name cannot alter the connection parameters. The host is passed as a
-// query parameter so that a Unix socket directory works as well.
-func testConnString(cfg *types.Config) string {
-	u := url.URL{
-		Scheme: "postgres",
-		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
-		Host:   net.JoinHostPort("", strconv.Itoa(cfg.DBPort)),
-		Path:   cfg.DBName,
-		RawQuery: url.Values{
-			"host":    {cfg.DBHost},
-			"sslmode": {cfg.DBSSLMode},
-		}.Encode(),
+// testConnect opens a direct connection to the test database. The
+// settings are assigned to the parsed configuration rather than written
+// into a connection string, so none of them needs quoting. TLS is always
+// off, matching getTestConfig.
+func testConnect(ctx context.Context, cfg *types.Config) (*pgx.Conn, error) {
+	connCfg, err := pgx.ParseConfig("sslmode=disable")
+	if err != nil {
+		return nil, err
 	}
-	return u.String()
+	connCfg.Host = cfg.DBHost
+	connCfg.Port = uint16(cfg.DBPort)
+	connCfg.Database = cfg.DBName
+	connCfg.User = cfg.DBUser
+	connCfg.Password = cfg.DBPassword
+	connCfg.Fallbacks = nil
+
+	return pgx.ConnectConfig(ctx, connCfg)
 }
 
 func createTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) error {
-	conn, err := pgx.Connect(ctx, testConnString(cfg))
+	conn, err := testConnect(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -195,7 +193,7 @@ const createTestTableSQL = `
 const dropTestTableSQL = "DROP TABLE IF EXISTS test_documents"
 
 func dropTestTable(ctx context.Context, dbClient *database.Client, cfg *types.Config) {
-	conn, err := pgx.Connect(ctx, testConnString(cfg))
+	conn, err := testConnect(ctx, cfg)
 	if err != nil {
 		return
 	}
