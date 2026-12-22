@@ -112,7 +112,10 @@ Use the following options to specify details about the database connection:
 | db-name    | Yes      | Database name                                                             | —           |
 | db-user    | Yes      | Database username                                                         | —           |
 | db-sslmode | No       | SSL mode (disable, allow, prefer, require, verify-ca, verify-full)        | prefer      |
-| db-table   | Yes      | Target table name                                                         | —           |
+| db-table   | Yes      | Target table, as `table` or `schema.table`                                | —           |
+
+A dot in `db-table` always separates the schema from the table, so a schema
+or table whose own name contains a dot is not supported.
 
 Use the following options to specify details about the SSL/TLS configuration:
 
