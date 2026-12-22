@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -156,10 +157,10 @@ func testConnString(cfg *types.Config) string {
 	u := url.URL{
 		Scheme: "postgres",
 		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
-		Path:   "/" + cfg.DBName,
+		Host:   net.JoinHostPort("", strconv.Itoa(cfg.DBPort)),
+		Path:   cfg.DBName,
 		RawQuery: url.Values{
 			"host":    {cfg.DBHost},
-			"port":    {strconv.Itoa(cfg.DBPort)},
 			"sslmode": {cfg.DBSSLMode},
 		}.Encode(),
 	}
