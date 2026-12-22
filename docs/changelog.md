@@ -39,6 +39,11 @@ and this project adheres to
 
 ### Fixed
 
+- A schema-qualified table name, such as
+  `--db-table myschema.documents`, now works; previously it
+  was treated as a single name and the table was not found.
+  As a result, a table whose own name contains a dot can no
+  longer be used
 - Database connection settings containing spaces, single
   quotes or backslashes, such as a password, are now quoted
   correctly; previously they could break the connection or
