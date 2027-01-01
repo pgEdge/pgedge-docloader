@@ -185,6 +185,16 @@ func TestExtractMarkdownTitle(t *testing.T) {
 			"## Second Level\n\nContent",
 			"",
 		},
+		{
+			"Horizontal rule after intro",
+			"Intro\n\n---\n\n# Guide\n",
+			"Guide",
+		},
+		{
+			"Horizontal rule after title",
+			"# Guide\n\n---\n\nContent\n\n---\n",
+			"Guide",
+		},
 	}
 
 	for _, tt := range tests {

@@ -151,21 +151,22 @@ func processMarkdown(content []byte) (string, string, error) {
 func extractMarkdownTitle(content string) string {
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	inMetadata := false
-	metadataDelimiterCount := 0
+	firstLine := true
 
 	for scanner.Scan() {
 		line := scanner.Text()
 
-		// Skip YAML front matter
-		if line == "---" {
-			metadataDelimiterCount++
-			if metadataDelimiterCount == 1 {
+		// Skip YAML front matter; it is only valid on the very first line.
+		// A later "---" is a horizontal rule, not a metadata delimiter.
+		if firstLine {
+			firstLine = false
+			if line == "---" {
 				inMetadata = true
 				continue
-			} else if metadataDelimiterCount == 2 {
-				inMetadata = false
-				continue
 			}
+		} else if inMetadata && line == "---" {
+			inMetadata = false
+			continue
 		}
 
 		if inMetadata {
