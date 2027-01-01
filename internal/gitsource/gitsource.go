@@ -308,3 +308,23 @@ func IsGitURL(s string) bool {
 		(strings.HasPrefix(s, "https://") && strings.Contains(s, ".git")) ||
 		(strings.HasPrefix(s, "http://") && strings.Contains(s, ".git"))
 }
+
+// StoredFileName removes the per-run temporary directory from a processed
+// filename so inserts and updates use the same key across clones. When a
+// branch or tag is set, it is appended to the repository name
+// (repo@ref/path) so different versions get different keys.
+func (gs *GitSource) StoredFileName(path string) string {
+	if gs.config.GitCloneDir != "" || gs.config.StripPath {
+		return path
+	}
+	name := strings.TrimPrefix(path, filepath.Dir(gs.repoPath)+string(filepath.Separator))
+	ref := gs.config.GitBranch
+	if ref == "" {
+		ref = gs.config.GitTag
+	}
+	repo := filepath.Base(gs.repoPath)
+	if ref != "" && strings.HasPrefix(name, repo+string(filepath.Separator)) {
+		name = repo + "@" + ref + name[len(repo):]
+	}
+	return name
+}

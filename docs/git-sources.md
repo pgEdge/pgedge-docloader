@@ -147,7 +147,14 @@ database.
 ## Persistent Clone Directory
 
 By default, repositories are cloned to a temporary directory and removed after
-processing. For repeated runs, you can specify a persistent clone directory:
+processing. For temporary clones, the stored filename starts with the repository
+name (for example, `repo/docs/a.md`) so `--update` can match it across runs.
+When `--git-branch` or `--git-tag` is set, the ref is part of the name (for
+example, `repo@v2.0.0/docs/a.md`), so different versions loaded into one table
+do not collide. Rows saved with an old temporary prefix need that prefix
+removed to match. With `--strip-path`, only the basename is stored.
+
+For repeated runs, you can specify a persistent clone directory:
 
 ```bash
 pgedge-docloader \
