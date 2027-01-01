@@ -51,6 +51,10 @@ and this project adheres to
 - RST underline detection no longer accepts a line
   containing a multi-byte character whose low byte matches
   the underline character, such as `--ĭ`
+- A Markdown document with a horizontal rule (`---`) after
+  an introduction no longer loses its title; only a `---`
+  on the first line is treated as the start of YAML front
+  matter
 
 ## [1.0.0] - 2026-03-13
 
