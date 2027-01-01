@@ -51,6 +51,15 @@ and this project adheres to
 - RST underline detection no longer accepts a line
   containing a multi-byte character whose low byte matches
   the underline character, such as `--ĭ`
+- With `--git-url`, importing the same file twice with
+  `--update` now updates the existing row; previously the
+  temporary clone directory was part of the stored
+  filename, so each run inserted another row. Files are
+  now stored as `repo/path/file.md`, or
+  `repo@ref/path/file.md` with `--git-branch` or
+  `--git-tag`, so different tags load side by side; rows
+  saved with an old temporary prefix need that prefix
+  removed to match
 
 ## [1.0.0] - 2026-03-13
 

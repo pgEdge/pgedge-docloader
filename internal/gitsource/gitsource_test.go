@@ -416,3 +416,39 @@ func TestGitSourceSkipFetch(t *testing.T) {
 		t.Error("source path should exist")
 	}
 }
+
+func TestStoredFileName(t *testing.T) {
+	for range 2 {
+		root := t.TempDir()
+		cfg := &types.Config{GitDocPath: []string{"docs/a.md", "api/a.md"}}
+		gs := &GitSource{config: cfg, repoPath: filepath.Join(root, "repo")}
+		for i, path := range gs.GetSourcePaths() {
+			want := filepath.Join("repo", cfg.GitDocPath[i])
+			if got := gs.StoredFileName(path); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+		if got := gs.StoredFileName(""); got != "" {
+			t.Errorf("empty filename became %q", got)
+		}
+		cfg.GitTag = "v2.0.0"
+		want := filepath.Join("repo@v2.0.0", "docs/a.md")
+		if got := gs.StoredFileName(gs.GetSourcePaths()[0]); got != want {
+			t.Errorf("tag: got %q, want %q", got, want)
+		}
+		cfg.GitTag = "v1.0.0"
+		if got := gs.StoredFileName(gs.GetSourcePaths()[0]); got == want {
+			t.Errorf("different tags share filename %q", got)
+		}
+		cfg.GitTag = ""
+		cfg.StripPath = true
+		if got := gs.StoredFileName("a.md"); got != "a.md" {
+			t.Errorf("stripped filename became %q", got)
+		}
+		cfg.StripPath = false
+		cfg.GitCloneDir = root
+		if path := gs.GetSourcePaths()[0]; gs.StoredFileName(path) != path {
+			t.Errorf("persistent clone path changed: %q", path)
+		}
+	}
+}

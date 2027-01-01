@@ -154,6 +154,11 @@ func run(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to process files from %s: %w", sourcePath, err)
 		}
+		if gitSource != nil {
+			for _, doc := range documents {
+				doc.FileName = gitSource.StoredFileName(doc.FileName)
+			}
+		}
 		allDocuments = append(allDocuments, documents...)
 		stats.FilesProcessed += pathStats.FilesProcessed
 		stats.FilesSkipped += pathStats.FilesSkipped
